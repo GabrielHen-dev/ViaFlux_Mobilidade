@@ -191,7 +191,7 @@ Por padrão a API grava os anexos em disco, no volume `anexos`. Para usar um buc
 
 5. **Reiniciar a API.** Faça um novo deploy (ou reinicie o serviço `api`). Se alguma variável obrigatória estiver vazia, a API não sobe e o log informa qual falta.
 
-A troca **não migra** os arquivos que já estão em disco: os anexos antigos continuam registrados no banco, mas passam a responder `404` até serem copiados para o bucket. Cada anexo é gravado com a chave `<S3_PREFIXO><id do arquivo>`, o mesmo nome que ele tem dentro de `ANEXO_DIR`, então basta sincronizar a pasta inteira para o prefixo configurado. Com o AWS CLI, a partir de `apps/api` (em produção, use a pasta do volume `anexos`, indicada por `docker volume inspect`):
+A troca **não migra** os arquivos que já estão em disco: os anexos antigos continuam registrados no banco, mas passam a responder `404` até serem copiados para o bucket. Cada anexo é gravado com a chave `<S3_PREFIXO><id do cliente>/<id do arquivo>` (`sem-cliente/` quando o chamado não tem solicitante), o mesmo caminho que ele tem dentro de `ANEXO_DIR`. Anexos enviados antes dessa organização continuam na raiz e seguem acessíveis. Como os caminhos são iguais nos dois lados, basta sincronizar a pasta inteira para o prefixo configurado. Com o AWS CLI, a partir de `apps/api` (em produção, use a pasta do volume `anexos`, indicada por `docker volume inspect`):
 
 ```bash
 AWS_ACCESS_KEY_ID=<Access Key ID> AWS_SECRET_ACCESS_KEY=<Secret Access Key> AWS_REQUEST_CHECKSUM_CALCULATION=when_required \

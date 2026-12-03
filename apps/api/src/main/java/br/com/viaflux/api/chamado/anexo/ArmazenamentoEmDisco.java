@@ -20,9 +20,10 @@ public class ArmazenamentoEmDisco implements ArmazenamentoDeArquivos {
 
     @Override
     public void guardar(String nome, InputStream conteudo) {
+        Path caminho = caminhoDe(nome);
         try {
-            Files.createDirectories(diretorio);
-            Files.copy(conteudo, caminhoDe(nome), StandardCopyOption.REPLACE_EXISTING);
+            Files.createDirectories(caminho.getParent());
+            Files.copy(conteudo, caminho, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException erro) {
             throw new UncheckedIOException("Não foi possível guardar o anexo.", erro);
         }

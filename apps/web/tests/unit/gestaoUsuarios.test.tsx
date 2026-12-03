@@ -13,7 +13,12 @@ interface ChamadaAdmin {
 }
 
 const OPCOES = {
-  perfis: [{ codigo: "ATENDENTE", descricao: "Atendente" }, { codigo: "CLIENTE", descricao: "Cliente" }],
+  perfis: [
+    { codigo: "ATENDENTE", descricao: "Atendente" },
+    { codigo: "CLIENTE", descricao: "Cliente" },
+    { codigo: "FORNECEDOR", descricao: "Fornecedor" },
+    { codigo: "GESTOR_FROTA", descricao: "Gestor de frota" },
+  ],
   departamentos: [],
   organizacoes: [
     { id: "org-transportes", nome: "Transportes Rápidos", tipo: "CLIENTE" },
@@ -26,13 +31,19 @@ const PAULA: UsuarioAdmin = {
   perfis: [{ codigo: "ATENDENTE", descricao: "Atendente" }], organizacao: null, departamentos: [],
 };
 
+const CARLOS: UsuarioAdmin = {
+  id: "u-carlos", nome: "Carlos Motorista", email: "carlos@viaflux.test", ativo: true, convitePendente: false,
+  perfis: [{ codigo: "CLIENTE", descricao: "Cliente" }],
+  organizacao: { id: "org-transportes", nome: "Transportes Rápidos", tipo: "CLIENTE" }, departamentos: [],
+};
+
 function resposta(corpo: unknown, status = 200) {
   return new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
 }
 
 function ligarAdministracaoFalsa() {
   const backend = criarBackendFalso();
-  const usuarios: UsuarioAdmin[] = [PAULA];
+  const usuarios: UsuarioAdmin[] = [PAULA, CARLOS];
   const chamadas: ChamadaAdmin[] = [];
 
   function administrar(metodo: string, caminho: string, corpo: Record<string, unknown> | null) {
@@ -52,6 +63,7 @@ function ligarAdministracaoFalsa() {
       usuarios.push(criado);
       return resposta(criado, 201);
     }
+    if (metodo === "PUT" && caminho === `/api/admin/usuarios/${CARLOS.id}`) return resposta({ ...CARLOS, organizacao: null });
     if (metodo === "POST" && caminho === `/api/admin/usuarios/${PAULA.id}/convite`) return resposta(PAULA, 202);
     return resposta({ detail: `Sem resposta para ${metodo} ${caminho}` }, 404);
   }
@@ -83,10 +95,8 @@ describe("gestão de usuários", () => {
     await usuario.type(within(dialogo).getByLabelText("Nome"), "Rui Cliente");
     await usuario.type(within(dialogo).getByLabelText("E-mail"), "rui@transportes.test");
     await usuario.click(within(dialogo).getByRole("checkbox", { name: /^Cliente/ }));
-    await usuario.click(within(dialogo).getByRole("button", { name: "Enviar convite" }));
-    expect(within(dialogo).getByText("Selecione a organização.")).toBeInTheDocument();
 
-    await usuario.click(within(dialogo).getByRole("combobox", { name: "Organização" }));
+    await usuario.click(within(dialogo).getByRole("combobox", { name: "Organização (opcional)" }));
     expect(screen.queryByRole("option", { name: /Guincho Teste/ })).not.toBeInTheDocument();
     await usuario.click(screen.getByRole("option", { name: /Transportes Rápidos/ }));
     await usuario.click(within(dialogo).getByRole("button", { name: "Enviar convite" }));
@@ -99,6 +109,61 @@ describe("gestão de usuários", () => {
       corpo: { nome: "Rui Cliente", email: "rui@transportes.test", perfis: ["CLIENTE"], organizacaoId: "org-transportes", departamentos: [] },
     }]);
     expect(await screen.findByText("Rui Cliente")).toBeInTheDocument();
+  });
+
+  it("convida um cliente pessoa física sem organização", async () => {
+    const usuario = userEvent.setup();
+    const chamadas = ligarAdministracaoFalsa();
+    await renderizarComo(USUARIOS.admin, <GestaoUsuarios />);
+
+    await screen.findByText("Paula Atendente");
+    await usuario.click(screen.getByRole("button", { name: "Convidar usuário" }));
+    const dialogo = screen.getByRole("dialog", { name: "Convidar usuário" });
+    await usuario.type(within(dialogo).getByLabelText("Nome"), "Rita Pessoa Física");
+    await usuario.type(within(dialogo).getByLabelText("E-mail"), "rita@cliente.test");
+    await usuario.click(within(dialogo).getByRole("checkbox", { name: /^Cliente/ }));
+    expect(within(dialogo).getByRole("combobox", { name: "Organização (opcional)" })).toHaveTextContent("Sem organização");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Enviar convite" }));
+
+    expect(await screen.findByText("Convite enviado")).toBeInTheDocument();
+    expect(chamadas.filter((chamada) => chamada.metodo === "POST").map((chamada) => chamada.corpo)).toEqual([
+      { nome: "Rita Pessoa Física", email: "rita@cliente.test", perfis: ["CLIENTE"], organizacaoId: null, departamentos: [] },
+    ]);
+  });
+
+  it("desfaz o vínculo de um cliente com a organização", async () => {
+    const usuario = userEvent.setup();
+    const chamadas = ligarAdministracaoFalsa();
+    await renderizarComo(USUARIOS.admin, <GestaoUsuarios />);
+
+    const linha = (await screen.findByText("Carlos Motorista")).closest("tr") as HTMLElement;
+    await usuario.click(within(linha).getByRole("button", { name: /editar/i }));
+    const dialogo = screen.getByRole("dialog");
+    await usuario.click(within(dialogo).getByRole("combobox", { name: "Organização (opcional)" }));
+    await usuario.click(screen.getByRole("option", { name: "Sem organização" }));
+    await usuario.click(within(dialogo).getByRole("button", { name: "Salvar alterações" }));
+
+    expect(await screen.findByText("Usuário atualizado")).toBeInTheDocument();
+    expect(chamadas.find((chamada) => chamada.metodo === "PUT")?.corpo).toMatchObject({ perfis: ["CLIENTE"], organizacaoId: null });
+  });
+
+  it.each(["Gestor de frota", "Fornecedor"])("exige a organização do perfil %s", async (perfil) => {
+    const usuario = userEvent.setup();
+    const chamadas = ligarAdministracaoFalsa();
+    await renderizarComo(USUARIOS.admin, <GestaoUsuarios />);
+
+    await screen.findByText("Paula Atendente");
+    await usuario.click(screen.getByRole("button", { name: "Convidar usuário" }));
+    const dialogo = screen.getByRole("dialog", { name: "Convidar usuário" });
+    await usuario.type(within(dialogo).getByLabelText("Nome"), "Gil Empresa");
+    await usuario.type(within(dialogo).getByLabelText("E-mail"), "gil@empresa.test");
+    await usuario.click(within(dialogo).getByRole("checkbox", { name: new RegExp(`^${perfil}`) }));
+    await usuario.click(within(dialogo).getByRole("button", { name: "Enviar convite" }));
+
+    expect(within(dialogo).getByText("Selecione a organização.")).toBeInTheDocument();
+    await usuario.click(within(dialogo).getByRole("combobox", { name: "Organização" }));
+    expect(screen.queryByRole("option", { name: "Sem organização" })).not.toBeInTheDocument();
+    expect(chamadas.filter((chamada) => chamada.metodo === "POST")).toEqual([]);
   });
 
   it("mostra no campo o e-mail já cadastrado", async () => {

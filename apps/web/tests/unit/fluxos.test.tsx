@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import NovoChamado from "@/components/forms/NovoChamado";
 import Dashboard from "@/components/chamados/Dashboard";
 import SeletorDeArquivos from "@/components/forms/SeletorDeArquivos";
@@ -391,6 +391,21 @@ describe("dashboard", () => {
     await waitFor(() => expect(screen.queryByRole("link", { name: "#VF-0000" })).not.toBeInTheDocument());
     expect(screen.getByRole("link", { name: "#VF-0002" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Classificar" })).toHaveAttribute("href", "/chamados/VF-0002/triagem");
+  });
+
+  it("o mapa consulta todos os chamados, inclusive sem triagem e encerrados", async () => {
+    const usuario = userEvent.setup();
+    await criarChamados();
+    await renderizarComo(USUARIOS.atendente, <Dashboard />);
+    await screen.findByRole("link", { name: "#VF-0000" });
+    vi.mocked(fetch).mockClear();
+    await usuario.click(screen.getByRole("button", { name: "Mapa" }));
+
+    expect(await screen.findByText("3 de 3")).toBeInTheDocument();
+    const consultas = vi.mocked(fetch).mock.calls
+      .map(([endereco]) => new URL(String(endereco)))
+      .filter((url) => url.pathname === "/api/chamados");
+    expect(consultas.map((url) => url.searchParams.get("ordenacao"))).toEqual(["ativos_recentes"]);
   });
 
   it("renova o token expirado e repete a consulta sem tirar o usuário da tela", async () => {

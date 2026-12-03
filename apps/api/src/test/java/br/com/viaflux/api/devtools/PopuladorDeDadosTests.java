@@ -3,6 +3,7 @@ package br.com.viaflux.api.devtools;
 import br.com.viaflux.api.chamado.sla.Relogio;
 import br.com.viaflux.api.chamado.sla.RelogioCorrido;
 import br.com.viaflux.api.chamado.sla.RelogioDeHorasUteis;
+import br.com.viaflux.api.devtools.DadosDeExemplo.LocalDeExemplo;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,16 +52,46 @@ class PopuladorDeDadosTests {
         assertThat(limite.atZoneSameInstant(FORTALEZA).toLocalTime()).isBetween(LocalTime.of(8, 2), LocalTime.of(8, 13));
     }
 
-    @RepeatedTest(20)
-    void localDeExemploFicaPertoDeUmaCidadeConhecida() {
-        DadosDeExemplo.LocalDeExemplo local = PopuladorDeDados.localAleatorio();
+    @Test
+    void setentaChamadosRecebemSetentaLocaisDiferentesNoMapa() {
+        List<LocalDeExemplo> locais = PopuladorDeDados.distribuirLocais(70, Map.of());
 
-        assertThat(DadosDeExemplo.LOCAIS).anySatisfy(base -> {
-            assertThat(base.cidade()).isEqualTo(local.cidade());
+        assertThat(locais).hasSize(70);
+        assertThat(locais).extracting(LocalDeExemplo::descricao).doesNotHaveDuplicates();
+        assertThat(locais).extracting(PopuladorDeDadosTests::pontoNoMapa).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void locaisCobremTodosOsEstadosComConcentracaoEmPernambuco() {
+        assertThat(DadosDeExemplo.LOCAIS).extracting(LocalDeExemplo::uf).contains(
+                "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
+                "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO");
+        assertThat(DadosDeExemplo.LOCAIS).filteredOn(local -> local.uf().equals("PE")).hasSize(30);
+    }
+
+    @Test
+    void novaExecucaoUsaPrimeiroOsLocaisAindaLivres() {
+        List<LocalDeExemplo> primeira = PopuladorDeDados.distribuirLocais(40, Map.of());
+        Map<String, Integer> usos = primeira.stream().collect(Collectors.toMap(LocalDeExemplo::descricao, local -> 1));
+
+        List<LocalDeExemplo> segunda = PopuladorDeDados.distribuirLocais(30, usos);
+
+        assertThat(segunda).extracting(LocalDeExemplo::descricao).doesNotContainAnyElementsOf(usos.keySet());
+    }
+
+    @Test
+    void localRepetidoFicaPertoDoOriginal() {
+        List<LocalDeExemplo> locais = PopuladorDeDados.distribuirLocais(200, Map.of());
+
+        assertThat(locais).hasSize(200).allSatisfy(local -> assertThat(DadosDeExemplo.LOCAIS).anySatisfy(base -> {
+            assertThat(base.descricao()).isEqualTo(local.descricao());
             assertThat(Math.abs(base.latitude() - local.latitude())).isLessThanOrEqualTo(0.015);
             assertThat(Math.abs(base.longitude() - local.longitude())).isLessThanOrEqualTo(0.015);
-        });
-        assertThat(local.descricao()).contains(local.cidade()).contains(local.uf());
+        }));
+    }
+
+    private static String pontoNoMapa(LocalDeExemplo local) {
+        return String.format(Locale.ROOT, "%.3f:%.3f", local.latitude(), local.longitude());
     }
 
     private static double minutosAteVencer(Relogio relogio, OffsetDateTime agora, int prazoEmMinutos) {
