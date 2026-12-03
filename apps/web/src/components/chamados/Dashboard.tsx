@@ -147,7 +147,8 @@ export default function Dashboard({ visaoInicial }: { visaoInicial?: "analise" }
   const { ordenacao } = filtros;
   const filtrosDoResumo = { ...filtros, status: undefined, etapa: undefined, prioridade: undefined, sla: undefined, responsavel: undefined };
   const lista = useListaDeChamados({ ...filtros, page: pagina, size: tamanhoDaPagina }, modo === "lista");
-  const quadro = useListaDeChamados({ ...filtros, status: undefined, page: 0, size: TAMANHO_DO_QUADRO }, modo !== "lista" && !naAnalise);
+  const quadro = useListaDeChamados({ ...filtros, status: undefined, page: 0, size: TAMANHO_DO_QUADRO }, modo === "kanban" && !naAnalise);
+  const mapa = useListaDeChamados({ ...filtros, ordenacao: "ativos_recentes", page: 0, size: TAMANHO_DO_QUADRO }, modo === "mapa" && !naAnalise);
   const resumo = useResumoDeChamados(filtrosDoResumo);
 
   function filtrar(alteracao: Partial<Filtros>) {
@@ -155,8 +156,8 @@ export default function Dashboard({ visaoInicial }: { visaoInicial?: "analise" }
     setPagina(0);
   }
 
-  const atualizadoEm = Math.max(lista.dataUpdatedAt, quadro.dataUpdatedAt, resumo.dataUpdatedAt);
-  const consultaAtual = modo === "lista" ? lista : quadro;
+  const atualizadoEm = Math.max(lista.dataUpdatedAt, quadro.dataUpdatedAt, mapa.dataUpdatedAt, resumo.dataUpdatedAt);
+  const consultaAtual = { lista, kanban: quadro, mapa }[modo];
   const resultado = lista.data;
   const departamentoExibido = !naAnalise && departamentoDoUsuario ? NOME_TIPO[departamentoDoUsuario] : null;
 
@@ -200,7 +201,7 @@ export default function Dashboard({ visaoInicial }: { visaoInicial?: "analise" }
                   <h2 id="titulo-lista" className="text-sm font-medium text-tinta">{modo === "kanban" ? "Quadro por status" : modo === "mapa" ? "Mapa de ocorrências" : ordenacao === "fila" ? "Fila de atendimento" : "Chamados recentes"}</h2>
                   <div className="flex items-center gap-3">
                     {modo === "lista" && resultado && <span className="text-xs text-tinta-apagada">{resultado.totalElements} resultado{resultado.totalElements !== 1 ? "s" : ""}</span>}
-                    {modo !== "lista" && quadro.data && <span className="text-xs text-tinta-apagada">{quadro.data.content.length} de {quadro.data.totalElements}</span>}
+                    {modo !== "lista" && consultaAtual.data && <span className="text-xs text-tinta-apagada">{consultaAtual.data.content.length} de {consultaAtual.data.totalElements}</span>}
                     <div role="group" aria-label="Modo de visualização" className="flex rounded border border-linha">
                       {([["lista", "Lista", List], ["kanban", "Kanban", Columns3], ["mapa", "Mapa", MapPinned]] as const).map(([valor, rotulo, Icone]) => (
                         <button
@@ -219,7 +220,7 @@ export default function Dashboard({ visaoInicial }: { visaoInicial?: "analise" }
                 {consultaAtual.isPending ? <Carregando texto="Carregando chamados…" /> : consultaAtual.isError ? (
                   <div className="p-4"><FalhaAoCarregar erro={consultaAtual.error} aoTentarDeNovo={() => void consultaAtual.refetch()} /></div>
                 ) : modo === "mapa" ? (
-                  <MapaDeOcorrencias chamados={quadro.data?.content ?? []} />
+                  <MapaDeOcorrencias chamados={mapa.data?.content ?? []} />
                 ) : modo === "kanban" ? (
                   <QuadroKanban chamados={quadro.data?.content ?? []} podeMover={usuarioTemPerfil(usuario, PERFIS_QUE_ATENDEM)} />
                 ) : (

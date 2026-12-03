@@ -24,6 +24,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -164,6 +166,7 @@ class PopuladorDeDados {
         }
 
         UUID atendenteId = jdbc.queryForObject("SELECT id FROM viaflux.usuario WHERE email = ?", UUID.class, EMAIL_DO_ATENDENTE_DE_EXEMPLO);
+        List<LocalDeExemplo> locais = distribuirLocais(quantidadeDeChamados, usosDosLocais());
         List<String> protocolos = new ArrayList<>();
         OffsetDateTime agora = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS);
         for (int indice = 0; indice < quantidadeDeChamados; indice++) {
@@ -173,7 +176,7 @@ class PopuladorDeDados {
             OffsetDateTime abertura = STATUS_ENCERRADOS.contains(status)
                     ? aberturaDoChamado(indice, agora)
                     : aberturaComPrazoPertoDeVencer(cenario, status, agora);
-            protocolos.add(criarChamado(cenario, solicitante, atendenteId, status, abertura, agora));
+            protocolos.add(criarChamado(cenario, solicitante, locais.get(indice), atendenteId, status, abertura, agora));
         }
         log.info("Dev tools: {} organizações, {} usuários e {} chamados de exemplo criados.", organizacoesCriadas, usuariosCriados, protocolos.size());
         return new ResultadoDoSeed(organizacoesCriadas, usuariosCriados, protocolos.size(), protocolos);
@@ -288,7 +291,7 @@ class PopuladorDeDados {
         return maisAntiga.atOffset(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS);
     }
 
-    private String criarChamado(CenarioDeChamado cenario, UsuarioCadastrado solicitante, UUID atendenteId, String status, OffsetDateTime abertura, OffsetDateTime agora) {
+    private String criarChamado(CenarioDeChamado cenario, UsuarioCadastrado solicitante, LocalDeExemplo local, UUID atendenteId, String status, OffsetDateTime abertura, OffsetDateTime agora) {
         Long numero = jdbc.queryForObject("SELECT nextval('viaflux.chamados_numero_seq')", Long.class);
         String codigo = String.format(Locale.ROOT, "VF-%04d", numero);
         UUID id = UUID.randomUUID();
@@ -300,7 +303,6 @@ class PopuladorDeDados {
         OffsetDateTime triadoEm = triado ? depoisDaAbertura(abertura, 5, minutosDesdeAbertura) : null;
         OffsetDateTime primeiraResposta = triado && !status.equals("NA_FILA") ? depoisDaAbertura(abertura, 9, minutosDesdeAbertura) : null;
         OffsetDateTime resolvidoEm = status.equals("RESOLVIDO") || status.equals("FECHADO") ? depoisDaAbertura(abertura, 25, minutosDesdeAbertura) : null;
-        LocalDeExemplo local = cenario.temLocal() ? localAleatorio() : null;
         jdbc.update("""
                 INSERT INTO viaflux.chamados
                     (id, codigo, cliente, telefone, modelo, placa, descricao, localizacao, latitude, longitude, logradouro, bairro, cidade, uf,
@@ -318,13 +320,8 @@ class PopuladorDeDados {
                 """,
                 id, codigo, solicitante.nomeDoCliente(), "(11) 90000-0000", cenario.modelo().isBlank() ? "Não se aplica" : cenario.modelo(),
                 cenario.placa(), cenario.descricao(),
-                local == null ? "" : local.descricao(),
-                local == null ? null : local.latitude(),
-                local == null ? null : local.longitude(),
-                local == null ? "" : local.logradouro(),
-                local == null ? "" : local.bairro(),
-                local == null ? "" : local.cidade(),
-                local == null ? "" : local.uf(),
+                local.descricao(), local.latitude(), local.longitude(),
+                local.logradouro(), local.bairro(), local.cidade(), local.uf(),
                 status, abertura, agora, solicitante.id(),
                 prazoDeTriagem, abertura.plusMinutes(prazoDeTriagem),
                 triagemIniciada ? depoisDaAbertura(abertura, 2, minutosDesdeAbertura) : null,
@@ -390,9 +387,31 @@ class PopuladorDeDados {
         return codigo;
     }
 
-    static LocalDeExemplo localAleatorio() {
+    private Map<String, Integer> usosDosLocais() {
+        Map<String, Integer> usos = new HashMap<>();
+        jdbc.query("SELECT localizacao, count(*) AS total FROM viaflux.chamados GROUP BY localizacao",
+                linha -> {
+                    usos.put(linha.getString("localizacao"), linha.getInt("total"));
+                });
+        return usos;
+    }
+
+    static List<LocalDeExemplo> distribuirLocais(int quantidade, Map<String, Integer> usosAnteriores) {
+        List<LocalDeExemplo> embaralhados = new ArrayList<>(DadosDeExemplo.LOCAIS);
+        Collections.shuffle(embaralhados);
+        Map<String, Integer> usos = new HashMap<>(usosAnteriores);
+        List<LocalDeExemplo> distribuidos = new ArrayList<>();
+        while (distribuidos.size() < quantidade) {
+            LocalDeExemplo menosUsado = Collections.min(embaralhados,
+                    Comparator.comparingInt(local -> usos.getOrDefault(local.descricao(), 0)));
+            boolean primeiroUso = usos.merge(menosUsado.descricao(), 1, Integer::sum) == 1;
+            distribuidos.add(primeiroUso ? menosUsado : deslocar(menosUsado));
+        }
+        return distribuidos;
+    }
+
+    private static LocalDeExemplo deslocar(LocalDeExemplo base) {
         ThreadLocalRandom aleatorio = ThreadLocalRandom.current();
-        LocalDeExemplo base = DadosDeExemplo.LOCAIS.get(aleatorio.nextInt(DadosDeExemplo.LOCAIS.size()));
         return new LocalDeExemplo(base.logradouro(), base.bairro(), base.cidade(), base.uf(),
                 base.latitude() + aleatorio.nextDouble(-DESVIO_MAXIMO_DAS_COORDENADAS_EM_GRAUS, DESVIO_MAXIMO_DAS_COORDENADAS_EM_GRAUS),
                 base.longitude() + aleatorio.nextDouble(-DESVIO_MAXIMO_DAS_COORDENADAS_EM_GRAUS, DESVIO_MAXIMO_DAS_COORDENADAS_EM_GRAUS));

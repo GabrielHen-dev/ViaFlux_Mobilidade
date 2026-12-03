@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import MarcaViaFlux, { SimboloViaFlux } from "@/components/ui/MarcaViaFlux";
+import { NomeViaFlux } from "@/components/ui/MarcaViaFlux";
 
 export const labelDeAcessoClass = "block text-xs font-medium text-[#475569] mb-1.5";
 export const campoDeAcessoClass =
@@ -31,27 +31,18 @@ export default function CartaoDeAcesso({ titulo, subtitulo, children, rodape }: 
 }) {
   return (
     <main id="conteudo" className="grid min-h-screen bg-fundo lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <aside className="relative hidden overflow-hidden bg-marca p-12 text-white lg:flex lg:flex-col lg:justify-between" aria-hidden>
-        <div className="flex items-center gap-3">
-          <SimboloViaFlux tamanho="lg" className="ring-1 ring-white/20" />
-          <div className="leading-none">
-            <div className="text-xl font-bold tracking-tight">Via<span className="text-destaque">Flux</span></div>
-            <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-white/60">Mobilidade</div>
-          </div>
-        </div>
+      <aside className="hidden bg-marca p-12 text-white lg:flex lg:flex-col lg:justify-between" aria-hidden>
+        <NomeViaFlux sobreFundoEscuro />
         <div className="max-w-md">
           <div className="mb-5 h-1 w-12 rounded bg-destaque" />
           <p className="text-2xl font-medium leading-snug">Central de Chamados ViaFlux</p>
           <p className="mt-3 text-sm leading-relaxed text-white/70">Abertura, classificação e acompanhamento de chamados de assistência veicular e gestão de frotas.</p>
         </div>
-        <svg className="pointer-events-none absolute -bottom-24 -right-24 h-96 w-96 text-white/5" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round">
-          <path d="M9 9 L16 23 L23 9" />
-        </svg>
       </aside>
       <div className="flex items-center justify-center border-t-4 border-acao p-4 lg:border-t-0 lg:bg-white">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex justify-center lg:hidden">
-            <MarcaViaFlux tamanho="lg" comNome />
+            <NomeViaFlux />
           </div>
 
           <div className="rounded border border-linha bg-white p-8 shadow-md lg:border-0 lg:p-0 lg:shadow-none">

@@ -18,6 +18,8 @@ import java.util.UUID;
 @Table(name = "chamado_anexo")
 public class ChamadoAnexo{
 
+    private static final String PASTA_SEM_CLIENTE = "sem-cliente";
+
     @Id
     private UUID id;
 
@@ -62,7 +64,7 @@ public class ChamadoAnexo{
         this.nome = nome;
         this.tipoConteudo = tipoConteudo;
         this.tamanho = tamanho;
-        this.arquivo = id.toString();
+        this.arquivo = pastaDoCliente(chamado) + "/" + id;
         this.autorId = autor.id();
         this.autorNome = autor.nome();
         this.chaveIdempotencia = chaveIdempotencia;
@@ -72,6 +74,10 @@ public class ChamadoAnexo{
 
     public ChamadoAnexo(Chamado chamado, String nome, String tipoConteudo, long tamanho, Autor autor, String chaveIdempotencia, OffsetDateTime enviadoEm) {
         this(chamado, nome, tipoConteudo, tamanho, autor, chaveIdempotencia, enviadoEm, VisibilidadeDoConteudo.INTERNO);
+    }
+
+    private static String pastaDoCliente(Chamado chamado) {
+        return chamado.getSolicitante() == null ? PASTA_SEM_CLIENTE : chamado.getSolicitante().getId().toString();
     }
 
     public UUID getId() {

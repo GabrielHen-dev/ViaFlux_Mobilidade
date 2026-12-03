@@ -187,20 +187,21 @@ class UsuarioAdminService {
     private void validarVinculos(Set<Perfil> perfisDoUsuario, Organizacao organizacao,
                                  Set<Departamento> departamentosDoUsuario) {
         Set<String> codigos = perfisDoUsuario.stream().map(Perfil::getCodigo).collect(java.util.stream.Collectors.toSet());
-        boolean cliente = codigos.contains(PERFIL_CLIENTE) || codigos.contains(PERFIL_GESTOR_FROTA);
+        boolean gestorDeFrota = codigos.contains(PERFIL_GESTOR_FROTA);
+        boolean cliente = codigos.contains(PERFIL_CLIENTE) || gestorDeFrota;
         boolean fornecedor = codigos.contains(PERFIL_FORNECEDOR);
 
         if (cliente && fornecedor) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Um usuário não pode estar vinculado simultaneamente a uma organização cliente e fornecedora.");
         }
-        if ((cliente || fornecedor) && organizacao == null) {
+        if ((gestorDeFrota || fornecedor) && organizacao == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "O perfil selecionado exige vínculo com uma organização.");
         }
-        if (cliente && organizacao.getTipo() != TipoOrganizacao.CLIENTE) {
+        if (cliente && organizacao != null && organizacao.getTipo() != TipoOrganizacao.CLIENTE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Os perfis de cliente exigem uma organização do tipo CLIENTE.");
+                    "Os perfis de cliente só aceitam organização do tipo CLIENTE.");
         }
         if (fornecedor && organizacao.getTipo() != TipoOrganizacao.FORNECEDOR) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

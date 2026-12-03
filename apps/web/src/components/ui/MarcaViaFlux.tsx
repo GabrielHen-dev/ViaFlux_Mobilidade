@@ -12,7 +12,7 @@ const tamanhos = {
   lg: 40,
 };
 
-export function SimboloViaFlux({ tamanho = "md", className }: { tamanho?: keyof typeof tamanhos; className?: string }) {
+export default function MarcaViaFlux({ tamanho = "md", className }: { tamanho?: keyof typeof tamanhos; className?: string }) {
   const lado = tamanhos[tamanho];
   return (
     <svg aria-hidden="true" width={lado} height={lado} viewBox="0 0 32 32" className={cn("shrink-0", className)}>
@@ -24,15 +24,13 @@ export function SimboloViaFlux({ tamanho = "md", className }: { tamanho?: keyof 
   );
 }
 
-export default function MarcaViaFlux({ tamanho = "md", comNome = false, className }: { tamanho?: keyof typeof tamanhos; comNome?: boolean; className?: string }) {
-  if (!comNome) return <SimboloViaFlux tamanho={tamanho} className={className} />;
+export function NomeViaFlux({ sobreFundoEscuro = false }: { sobreFundoEscuro?: boolean }) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <SimboloViaFlux tamanho={tamanho} />
-      <div className="leading-none">
-        <div className="text-lg font-bold tracking-tight text-[#0B2545]">Via<span className="text-acao">Flux</span></div>
-        <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-tinta-apagada">Mobilidade</div>
+    <div className="leading-none">
+      <div className={cn("text-xl font-bold tracking-tight", sobreFundoEscuro ? "text-white" : "text-marca")}>
+        Via<span className={sobreFundoEscuro ? "text-destaque" : "text-acao"}>Flux</span>
       </div>
+      <div className={cn("mt-1 text-[10px] font-medium uppercase tracking-[0.2em]", sobreFundoEscuro ? "text-white/60" : "text-tinta-apagada")}>Mobilidade</div>
     </div>
   );
 }

@@ -114,6 +114,7 @@ function ConteudoDasFerramentas() {
               <p className="mb-4 text-sm text-slate-600">
                 Cria {estado.data.usuarios.length} usuários de exemplo cobrindo todos os perfis e as organizações deles, se ainda não existirem, e adiciona chamados variados.
                 Os chamados em aberto nascem com o prazo atual (triagem, primeira resposta ou resolução) faltando de 3 a 12 minutos para vencer; os resolvidos e fechados ficam espalhados pelos últimos 5 dias.
+                Todos recebem uma localização no mapa, sem repetir endereço até 70 chamados, com maior concentração em Pernambuco.
                 Execuções repetidas acumulam chamados.
               </p>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

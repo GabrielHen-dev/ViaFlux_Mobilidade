@@ -27,6 +27,8 @@ const buttonClass = "inline-flex items-center justify-center gap-2 rounded-xl px
 const acaoDaLinhaClass = "rounded-lg border border-linha p-2 text-[#475569] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40";
 const PERFIS_DE_CLIENTE = ["CLIENTE", "GESTOR_FROTA"];
 const PERFIS_COM_ORGANIZACAO = ["CLIENTE", "GESTOR_FROTA", "FORNECEDOR"];
+const PERFIS_QUE_EXIGEM_ORGANIZACAO = ["GESTOR_FROTA", "FORNECEDOR"];
+const OPCAO_SEM_ORGANIZACAO = { valor: "", rotulo: "Sem organização" };
 const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const TIPOS_DE_ORGANIZACAO = [
@@ -147,6 +149,7 @@ export default function GestaoUsuarios() {
   };
 
   const atualizarSelecao = (campo: "perfis" | "departamentos", codigo: string, marcado: boolean) => {
+    if (campo === "perfis") setErrosDosCampos((atuais) => ({ ...atuais, organizacaoId: undefined }));
     setForm((atual) => {
       const selecao = marcado
         ? [...atual[campo], codigo]
@@ -167,6 +170,13 @@ export default function GestaoUsuarios() {
     });
   };
 
+  const aceitaOrganizacao = form.perfis.some((perfil) => PERFIS_COM_ORGANIZACAO.includes(perfil));
+  const organizacaoObrigatoria = form.perfis.some((perfil) => PERFIS_QUE_EXIGEM_ORGANIZACAO.includes(perfil));
+  const opcoesDeOrganizacao = [
+    ...(organizacaoObrigatoria ? [] : [OPCAO_SEM_ORGANIZACAO]),
+    ...organizacoesDisponiveis.map((org) => ({ valor: org.id, rotulo: org.nome, descricao: org.tipo === "CLIENTE" ? "Cliente" : "Fornecedor" })),
+  ];
+
   const validarFormulario = () => {
     if (form.perfis.length === 0) return "Selecione ao menos um perfil.";
     if (form.perfis.includes("FORNECEDOR") && form.perfis.some((perfil) => PERFIS_DE_CLIENTE.includes(perfil))) {
@@ -183,7 +193,7 @@ export default function GestaoUsuarios() {
     const camposInvalidos: ErrosDosCampos = {};
     if (!form.nome.trim()) camposInvalidos.nome = "Informe o nome.";
     if (!EMAIL_VALIDO.test(form.email.trim())) camposInvalidos.email = "Informe um e-mail válido.";
-    if (form.perfis.some((perfil) => PERFIS_COM_ORGANIZACAO.includes(perfil)) && !form.organizacaoId) {
+    if (organizacaoObrigatoria && !form.organizacaoId) {
       camposInvalidos.organizacaoId = "Selecione a organização.";
     }
     if (Object.keys(camposInvalidos).length > 0) { setErrosDosCampos(camposInvalidos); return; }
@@ -271,8 +281,6 @@ export default function GestaoUsuarios() {
     return <main id="conteudo" className="vf-pagina"><section className="max-w-2xl rounded-2xl border border-linha bg-white p-8"><h1 className="text-xl font-bold text-tinta">Acesso restrito</h1><p className="mt-2 text-sm text-[#64748B]">Disponível apenas para administradores.</p></section></main>;
   }
 
-  const exigeOrganizacao = form.perfis.some((perfil) => PERFIS_COM_ORGANIZACAO.includes(perfil));
-
   return (
     <main id="conteudo" className="min-w-0 vf-pagina">
       <header className="vf-cabecalho-pagina mb-7 flex flex-wrap items-center justify-between gap-4">
@@ -351,9 +359,9 @@ export default function GestaoUsuarios() {
                 </div>
               </div>
               <fieldset><legend className={labelClass}>Perfis de acesso</legend><div className="grid gap-2 sm:grid-cols-2">{opcoes.perfis.map((perfil) => <label key={perfil.codigo} className="flex items-start gap-2 rounded-lg border border-linha p-3 text-sm text-brand-dark"><input type="checkbox" checked={form.perfis.includes(perfil.codigo)} onChange={(event) => atualizarSelecao("perfis", perfil.codigo, event.target.checked)} className="mt-0.5 accent-blue-600" /><span><span className="block font-medium">{perfil.descricao}</span><span className="text-xs text-[#64748B]">{perfil.codigo}</span></span></label>)}</div></fieldset>
-              {exigeOrganizacao && (
+              {aceitaOrganizacao && (
                 <div>
-                  <label className={labelClass} htmlFor="usuario-organizacao">Organização</label>
+                  <label className={labelClass} htmlFor="usuario-organizacao">{organizacaoObrigatoria ? "Organização" : "Organização (opcional)"}</label>
                   <div className="flex gap-2">
                     <div className="min-w-0 flex-1">
                       <Select
@@ -363,7 +371,7 @@ export default function GestaoUsuarios() {
                           setForm((atual) => ({ ...atual, organizacaoId: valor || null }));
                           setErrosDosCampos((atuais) => ({ ...atuais, organizacaoId: undefined }));
                         }}
-                        opcoes={organizacoesDisponiveis.map((org) => ({ valor: org.id, rotulo: org.nome, descricao: org.tipo === "CLIENTE" ? "Cliente" : "Fornecedor" }))}
+                        opcoes={opcoesDeOrganizacao}
                         placeholder="Selecione a organização"
                         aria-invalid={errosDosCampos.organizacaoId ? true : undefined}
                         aria-describedby={errosDosCampos.organizacaoId ? "usuario-organizacao-erro" : undefined}

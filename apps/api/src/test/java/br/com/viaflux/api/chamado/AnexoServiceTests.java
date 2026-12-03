@@ -69,11 +69,28 @@ class AnexoServiceTests {
         assertThat(resultado.anexo().tipoConteudo()).isEqualTo("image/png");
         assertThat(resultado.anexo().tamanho()).isEqualTo(FOTO.length);
         assertThat(resultado.anexo().autor()).isEqualTo(autor(ana));
-        assertThat(armazenamento.arquivos).containsOnlyKeys(resultado.anexo().id().toString());
-        assertThat(armazenamento.arquivos.get(resultado.anexo().id().toString())).isEqualTo(FOTO);
+        String caminhoNaPastaDaAna = ANA + "/" + resultado.anexo().id();
+        assertThat(armazenamento.arquivos).containsOnlyKeys(caminhoNaPastaDaAna);
+        assertThat(armazenamento.arquivos.get(caminhoNaPastaDaAna)).isEqualTo(FOTO);
         ChamadoEvento evento = ambiente.unicoEventoDoTipo(TipoEvento.ANEXO);
         assertThat(evento.getDetalhe()).isEqualTo("pneu.png");
         assertThat(evento.isVisivelCliente()).isTrue();
+    }
+
+    @Test
+    void anexoDaEquipeVaiParaAPastaDoClienteDoChamado() {
+        AnexoService.Resultado resultado = servico.enviar("VF-0001", foto("laudo.png"), null, atendente());
+
+        assertThat(armazenamento.arquivos).containsOnlyKeys(ANA + "/" + resultado.anexo().id());
+    }
+
+    @Test
+    void anexoDeChamadoSemSolicitanteVaiParaAPastaSemCliente() {
+        ambiente.cadastrar(chamadoAberto("VF-0002", QUARTA_AS_DEZ, null, TipoChamado.MANUTENCAO, 3));
+
+        AnexoService.Resultado resultado = servico.enviar("VF-0002", foto("laudo.png"), null, atendente());
+
+        assertThat(armazenamento.arquivos).containsOnlyKeys("sem-cliente/" + resultado.anexo().id());
     }
 
     @Test

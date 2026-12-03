@@ -2,13 +2,14 @@ package br.com.viaflux.api.usuario;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -29,12 +30,16 @@ class UsuarioAdminServiceTests {
     private final UsuarioRepository usuarios = mock(UsuarioRepository.class);
     private final PerfilRepository perfis = mock(PerfilRepository.class);
     private final ApplicationEventPublisher eventos = mock(ApplicationEventPublisher.class);
-    private final UsuarioAdminService servico = new UsuarioAdminService(usuarios, perfis, mock(OrganizacaoRepository.class),
+    private final OrganizacaoRepository organizacoes = mock(OrganizacaoRepository.class);
+    private final UsuarioAdminService servico = new UsuarioAdminService(usuarios, perfis, organizacoes,
             mock(DepartamentoRepository.class), eventos);
 
     @BeforeEach
     void preparar() {
-        given(perfis.findAllById(Set.of("ATENDENTE"))).willReturn(List.of(perfil("ATENDENTE")));
+        given(perfis.findAllById(any())).willAnswer(invocacao -> {
+            Set<String> codigos = invocacao.getArgument(0);
+            return codigos.stream().map(UsuarioAdminServiceTests::perfil).toList();
+        });
         given(usuarios.findByEmail(anyString())).willReturn(Optional.empty());
         given(usuarios.save(any(Usuario.class))).willAnswer(invocacao -> comId(invocacao.getArgument(0)));
     }
@@ -90,6 +95,59 @@ class UsuarioAdminServiceTests {
                 Set.of("ATENDENTE"), null, Set.of()), ADMIN);
         then(eventos).should().publishEvent(new ConviteSolicitado(paula.getId(), ADMIN));
         assertThat(paula.getEmail()).isEqualTo("paula.souza@viaflux.local");
+    }
+
+    @Test
+    void convidaClienteSemOrganizacao() {
+        UsuarioAdminResponse criado = servico.criar(convite("CLIENTE", null), ADMIN);
+
+        assertThat(criado.organizacao()).isNull();
+        then(eventos).should().publishEvent(new ConviteSolicitado(criado.id(), ADMIN));
+    }
+
+    @Test
+    void editaClienteSemOrganizacaoEDesfazOVinculo() {
+        Usuario rita = comId(new Usuario("Rita", "rita@cliente.test", "hash", Set.of(perfil("CLIENTE")),
+                organizacao(TipoOrganizacao.CLIENTE), Set.of()));
+        given(usuarios.findById(rita.getId())).willReturn(Optional.of(rita));
+
+        servico.atualizar(rita.getId(), edicaoSemOrganizacao("Rita"), ADMIN);
+        assertThat(rita.getOrganizacao()).isNull();
+
+        servico.atualizar(rita.getId(), edicaoSemOrganizacao("Rita Souza"), ADMIN);
+        assertThat(rita.getNome()).isEqualTo("Rita Souza");
+    }
+
+    @Test
+    void clienteSoAceitaOrganizacaoDoTipoCliente() {
+        Organizacao transportadora = organizacao(TipoOrganizacao.CLIENTE);
+        Organizacao guincho = organizacao(TipoOrganizacao.FORNECEDOR);
+
+        assertThat(servico.criar(convite("CLIENTE", transportadora.getId()), ADMIN).organizacao().id())
+                .isEqualTo(transportadora.getId());
+        assertThat(status(() -> servico.criar(convite("CLIENTE", guincho.getId()), ADMIN))).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GESTOR_FROTA", "FORNECEDOR"})
+    void gestorDeFrotaEFornecedorExigemOrganizacao(String perfil) {
+        assertThat(status(() -> servico.criar(convite(perfil, null), ADMIN))).isEqualTo(HttpStatus.BAD_REQUEST);
+        then(usuarios).should(never()).save(any(Usuario.class));
+    }
+
+    private static CriarUsuarioRequest convite(String perfil, UUID organizacaoId) {
+        return new CriarUsuarioRequest("Rita", "rita@cliente.test", Set.of(perfil), organizacaoId, Set.of());
+    }
+
+    private static AtualizarUsuarioRequest edicaoSemOrganizacao(String nome) {
+        return new AtualizarUsuarioRequest(nome, "rita@cliente.test", Set.of("CLIENTE"), null, Set.of());
+    }
+
+    private Organizacao organizacao(TipoOrganizacao tipo) {
+        Organizacao organizacao = new Organizacao("Empresa " + tipo, tipo);
+        ReflectionTestUtils.setField(organizacao, "id", UUID.randomUUID());
+        given(organizacoes.findById(organizacao.getId())).willReturn(Optional.of(organizacao));
+        return organizacao;
     }
 
     private Usuario pendente() {
